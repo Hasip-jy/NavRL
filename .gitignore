@@ -109,3 +109,12 @@ isaac-training/training/scripts/outputs/
 isaac-training/third_party/warp/_build/
 
 isaac-training/outputs/
+# Reproduction run data is distributed as checksummed release artifacts.
+isaac-training/runs/
+.release-assets/
+*.tar
+*.tar.gz
+*.tar.zst
+*.rosbag
+*.bag
+CHECKSUMS.local.sha256

@@ -1,0 +1,53 @@
+defaults:
+  - _self_
+  - drone
+  - ppo
+  - sim
+
+headless: true
+device: "cuda:0"
+seed: 0
+
+max_frame_num: 1000000000
+eval_interval: 1000
+save_interval: 500
+trainer_state_interval: 500
+
+ckpt_dir: ./runs/curriculum_default/ckpts
+metrics_log: ./runs/curriculum_default/logs/metrics.jsonl
+resume_state: null
+
+curriculum:
+  enabled: true
+  levels: [40, 60, 80, 100, 120]
+  success_threshold: 0.80
+  min_stage_frames: 20000000
+  # Non-linear caps for the 40/60/80/100 stages. Their 900M total leaves
+  # at least 100M frames at the final 120-obstacle stage in a 1B run.
+  max_stage_frames: [300000000, 250000000, 200000000, 150000000]
+  force_transition: false
+  force_transition_interval_frames: 32768
+
+env:
+  num_envs: 2
+  max_episode_length: 2200
+  env_spacing: 8.0
+  num_obstacles: 350
+
+env_dyn:
+  # Scene capacity. The curriculum mask controls the active count.
+  num_obstacles: 120
+  vel_range: [0.5, 1.5]
+  local_range: [5.0, 5.0, 4.5]
+
+viewer:
+  eye: [0., 40., 40.]
+  lookat: [0., 2.5, 0.]
+  resolution: [960, 720]
+
+wandb:
+  project: NavRL
+  name: navrl_curriculum_1b
+  entity: CERLAB-UAV-RL-Navigation
+  mode: offline
+  run_id: null

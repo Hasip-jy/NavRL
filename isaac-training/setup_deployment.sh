@@ -14,6 +14,7 @@ eval "$(conda shell.bash hook)"
 echo "Setting up conda env..."
 conda create -n $ENV_NAME python=3.10 -c conda-forge
 conda activate $ENV_NAME
+pip install "setuptools<81"
 pip install numpy==1.26.4
 pip install torch==2.0.1 torchvision==0.15.2 torchaudio==2.0.2
 pip install "pydantic!=1.7,!=1.7.1,!=1.7.2,!=1.7.3,!=1.8,!=1.8.1,<2.0.0,>=1.6.2"

@@ -1,0 +1,62 @@
+# NavRL Reproduction Archive
+
+This fork archives a reproducible NavRL training study based on the official
+implementation by Zhefan Xu et al. The original policy was trained in Isaac Sim
+2023.1.0-hotfix.1 on an RTX 4090. This archive adds robust experiment launchers,
+curriculum scheduling, full-state checkpoint recovery, per-stage checkpoints,
+and machine-readable metrics.
+
+## Reproduced runs
+
+| Run | Setup | Outcome |
+|---|---|---|
+| `navrl_official_fixed120_500m_seed0` | 350 static, 120 dynamic, 500M frames | Fixed-difficulty baseline |
+| `navrl_curriculum_1b_seed0_retry1` | First curriculum implementation, 1B frames | Remained at 40 obstacles because the initial gate was too strict |
+| `navrl_curriculum_nonlinear_1b_seed0` | 40→60→80→100→120, 1B frames | Completed all stages using non-linear frame caps |
+
+The release assets contain the complete raw run directories, including policy
+checkpoints, full trainer states, JSONL metrics, logs, W&B offline records, and
+evaluation videos. SHA-256 checksums are supplied with every release.
+
+## Key additions
+
+- Single-process curriculum levels: `40, 60, 80, 100, 120`.
+- Direct 80% success gate after a 20M-frame minimum.
+- Non-linear fallback caps: `300M, 250M, 200M, 150M`.
+- Full policy, optimizer, curriculum, and RNG state recovery.
+- Per-stage best-training and best-evaluation checkpoints.
+- Immediate post-transition recovery checkpoints.
+- JSONL logging of stage, success, evaluation, transition reason, and losses.
+
+## Important files
+
+```text
+isaac-training/training/scripts/train_curriculum.py
+isaac-training/training/scripts/env_curriculum.py
+isaac-training/training/cfg/train_curriculum.yaml
+isaac-training/run_navrl_curriculum_1b.sh
+reproduction/docs/training_runs.md
+reproduction/docs/checkpoint_resume.md
+reproduction/docs/sim_to_sim_plan.md
+```
+
+## Release artifacts
+
+Download the assets attached to the `navrl-repro-2026-11-23` release and verify:
+
+```bash
+sha256sum -c CHECKSUMS.sha256
+```
+
+Extract an individual run with:
+
+```bash
+tar --zstd -xf <run-archive>.tar.zst
+```
+
+## Security note
+
+PyTorch checkpoints and Python pickle files must only be loaded from trusted
+sources. They are preserved for reproducibility but should not be treated as
+safe interchange formats.
+

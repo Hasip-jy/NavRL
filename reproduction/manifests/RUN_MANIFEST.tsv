@@ -1,0 +1,4 @@
+run_id	path	bytes	files	description
+navrl_official_fixed120_500m_seed0	isaac-training/runs/navrl_official_fixed120_500m_seed0	129354833	50	Fixed 120-obstacle 500M-frame baseline
+navrl_curriculum_1b_seed0_retry1	isaac-training/runs/navrl_curriculum_1b_seed0_retry1	241042065	99	First strict curriculum; remained at 40 obstacles
+navrl_curriculum_nonlinear_1b_seed0	isaac-training/runs/navrl_curriculum_nonlinear_1b_seed0	442131396	135	Corrected non-linear 40-to-120 curriculum
