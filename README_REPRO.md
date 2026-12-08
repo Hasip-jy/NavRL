@@ -84,6 +84,27 @@ isaac-training/training/scripts/summarize_generalization_eval.py
 isaac-training/run_navrl_generalization_eval.sh
 ```
 
+## Isaac Sim isolated single-drone video
+
+A complete successful episode was recorded in a genuine single-environment
+run. It contains exactly one drone, an explicit yellow goal marker, and a
+chase camera from initialization through success. At 120 dynamic and 350
+static obstacles, the drone starts 16.818 m from the goal and reaches the
+0.5 m goal region after 620 steps (9.920 simulated seconds).
+
+The H.264 video, outcome metadata, seed-screen evidence, complete log, and
+verified start/middle/success frames are stored in:
+
+```text
+reproduction/results/isaac_single_navigation_video_seed20261209/
+```
+
+The single-environment recorder is:
+
+```text
+isaac-training/training/scripts/record_navigation_video.py
+```
+
 ## Release artifacts
 
 Download the assets attached to the `navrl-repro-2026-11-23` release and verify:
