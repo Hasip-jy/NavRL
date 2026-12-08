@@ -40,6 +40,26 @@ reproduction/docs/checkpoint_resume.md
 reproduction/docs/sim_to_sim_plan.md
 ```
 
+## Isaac Sim obstacle-density evaluation
+
+The curriculum stage-120 best-evaluation policy was evaluated without video
+recording in 60, 80, 100, and 120 dynamic-obstacle scenes. Each condition used
+50 first episodes with deterministic mean actions and the same base seed. The
+complete 200-episode CSV, per-condition JSON summaries, Wilson confidence
+intervals, and presentation-ready plots are stored in:
+
+```text
+reproduction/results/isaac_obstacle_sweep_stage120_best_n50_seed20261208/
+```
+
+The evaluation and summarization entry points are:
+
+```text
+isaac-training/training/scripts/eval_success_rate.py
+isaac-training/training/scripts/summarize_obstacle_eval.py
+isaac-training/run_navrl_obstacle_eval.sh
+```
+
 ## Release artifacts
 
 Download the assets attached to the `navrl-repro-2026-11-23` release and verify:
