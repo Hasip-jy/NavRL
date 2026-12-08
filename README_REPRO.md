@@ -84,25 +84,6 @@ isaac-training/training/scripts/summarize_generalization_eval.py
 isaac-training/run_navrl_generalization_eval.sh
 ```
 
-## Isaac Sim successful navigation video
-
-A complete successful navigation episode from the curriculum stage-120 policy
-was recorded at 120 dynamic and 350 static obstacles. The repository includes
-the 1280x720 H.264 video, machine-readable provenance, complete recording log,
-and start/middle/success frames for presentation use:
-
-```text
-reproduction/results/isaac_navigation_video_seed20261209_env20/
-```
-
-The deterministic episode used seed `20261209`, environment index `20`, and
-reached 0.4903 m from the goal after 554 steps (8.864 simulated seconds). The
-recording entry point is:
-
-```text
-isaac-training/training/scripts/record_navigation_video.py
-```
-
 ## Release artifacts
 
 Download the assets attached to the `navrl-repro-2026-11-23` release and verify:

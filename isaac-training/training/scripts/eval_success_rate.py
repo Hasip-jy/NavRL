@@ -20,7 +20,6 @@ import time
 import traceback
 from pathlib import Path
 
-import numpy as np
 import torch
 from hydra import compose, initialize_config_dir
 
@@ -121,7 +120,6 @@ def main() -> int:
         from env import NavigationEnv
         from ppo import PPO
 
-        np.random.seed(args.seed)
         torch.manual_seed(args.seed)
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(args.seed)
