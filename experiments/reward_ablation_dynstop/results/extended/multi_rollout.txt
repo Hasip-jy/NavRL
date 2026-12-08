@@ -1,0 +1,6 @@
+mode=multi-robot seeds=5 frames=300 robots=8 device=cpu
+author             reach=  15/40   static_col=  25/40   robot_col=   0/40   nonfinite=   0/40   timeout=   0/40   avg_steps= 117.4 avg_final_dist= 13.645 min_clearance=  0.177 avg_path= 22.645 dyn_sanitized=0
+initial            reach=  40/40   static_col=   0/40   robot_col=   0/40   nonfinite=   0/40   timeout=   0/40   avg_steps= 192.6 avg_final_dist=  0.259 min_clearance=  0.403 avg_path= 36.739 dyn_sanitized=0
+original_final     reach=  40/40   static_col=   0/40   robot_col=   0/40   nonfinite=   0/40   timeout=   0/40   avg_steps= 198.3 avg_final_dist=  0.257 min_clearance=  0.355 avg_path= 37.088 dyn_sanitized=0
+control            reach=  40/40   static_col=   0/40   robot_col=   0/40   nonfinite=   0/40   timeout=   0/40   avg_steps= 193.2 avg_final_dist=  0.258 min_clearance=  0.373 avg_path= 36.705 dyn_sanitized=0
+dynstop            reach=  40/40   static_col=   0/40   robot_col=   0/40   nonfinite=   0/40   timeout=   0/40   avg_steps= 191.7 avg_final_dist=  0.262 min_clearance=  0.304 avg_path= 36.653 dyn_sanitized=0

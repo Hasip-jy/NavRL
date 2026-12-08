@@ -1,0 +1,53 @@
+{
+  "mode": "geometric_ros2_style_no_safety_shield",
+  "dt": 0.1,
+  "goal_threshold_m": 1.0,
+  "robot_radius_m": 0.3,
+  "frames": 300,
+  "seed_start": 0,
+  "seeds": 20,
+  "models": [
+    {
+      "label": "author",
+      "path": "/home/linux/Documents/NavRL/quick-demos/ckpts/navrl_checkpoint.pt",
+      "sha256": "51fa3dbdc6ba89626b5dad3a4638deb53d40aa6f0caa9b289657da4a8e0b60c3"
+    },
+    {
+      "label": "initial",
+      "path": "/home/linux/Documents/NavRL/isaac-training/runs/navrl_curriculum_nonlinear_1b_seed0/ckpts/checkpoint_best_eval_stage120.pt",
+      "sha256": "f66490fd5ffe3db675321c439357e603fc6da7b0a3ae36b3376d637e0f081d68"
+    },
+    {
+      "label": "original_final",
+      "path": "/home/linux/Documents/NavRL/isaac-training/runs/navrl_curriculum_nonlinear_1b_seed0/ckpts/checkpoint_final.pt",
+      "sha256": "1e3a9adcff411608192d222a9ed626d5913cebb9224aa1f717ee55c2eda8dbdc"
+    }
+  ],
+  "scenes": {
+    "path_crossing": [
+      0,
+      3,
+      "path-crossing",
+      "corridor"
+    ],
+    "head_on": [
+      0,
+      3,
+      "head-on",
+      "corridor"
+    ],
+    "static": [
+      10,
+      0,
+      "side-crossing",
+      "random"
+    ],
+    "mixed": [
+      10,
+      3,
+      "side-crossing",
+      "random"
+    ]
+  },
+  "warning": "Not Isaac physics or real ROS2; all tests use the same evaluator."
+}

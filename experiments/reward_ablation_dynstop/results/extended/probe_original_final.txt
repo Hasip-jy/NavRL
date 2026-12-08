@@ -1,0 +1,9 @@
+label=original_final
+checkpoint=/home/linux/Documents/NavRL/isaac-training/runs/navrl_curriculum_nonlinear_1b_seed0/ckpts/checkpoint_final.pt
+device=cpu
+empty                  source=DIRECT vel=( 0.000,  2.000) forward= 2.000 lateral= 0.000 min_lidar_dist= 4.000
+front_static_close     source=RL     vel=( 1.800, -1.607) forward=-1.607 lateral=-1.800 min_lidar_dist= 1.467
+left_static_close      source=RL     vel=( 0.690,  1.867) forward= 1.867 lateral=-0.690 min_lidar_dist= 1.692
+right_static_close     source=RL     vel=(-1.037,  1.990) forward= 1.990 lateral= 1.037 min_lidar_dist= 1.692
+front_dynamic_cross    source=RL     vel=(-1.007,  1.987) forward= 1.987 lateral= 1.007 min_lidar_dist= 4.000
+static_and_dynamic     source=RL     vel=( 1.412, -0.000) forward=-0.000 lateral=-1.412 min_lidar_dist= 1.467

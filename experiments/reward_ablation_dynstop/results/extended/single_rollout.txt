@@ -1,0 +1,6 @@
+mode=quickdemo seeds=20 frames=300 device=cpu
+author             reach= 12/20  collision=  8/20  timeout=  0/20  avg_steps=  70.1 avg_final_dist=  3.632 min_clearance=  0.194 avg_path= 13.196
+initial            reach= 13/20  collision=  2/20  timeout=  5/20  avg_steps= 145.1 avg_final_dist=  6.365 min_clearance=  0.187 avg_path= 23.610
+original_final     reach= 10/20  collision=  3/20  timeout=  7/20  avg_steps= 165.7 avg_final_dist=  4.150 min_clearance=  0.087 avg_path= 21.587
+control            reach= 14/20  collision=  1/20  timeout=  5/20  avg_steps= 134.3 avg_final_dist=  3.877 min_clearance=  0.232 avg_path= 21.666
+dynstop            reach= 16/20  collision=  0/20  timeout=  4/20  avg_steps= 128.0 avg_final_dist=  2.256 min_clearance=  0.264 avg_path= 19.828

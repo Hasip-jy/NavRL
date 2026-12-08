@@ -1,0 +1,2 @@
+REWARD_DELTA_TESTS_PASSED: near/slow only; zero coefficient; no dynamic obstacles; stats consistent
+OK

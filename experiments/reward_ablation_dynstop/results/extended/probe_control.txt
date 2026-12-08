@@ -1,0 +1,9 @@
+label=control
+checkpoint=/home/linux/Documents/NavRL/isaac-training/runs/navrl_dynamic_stop_ablation_20261209_retry1/control/checkpoint_final.pt
+device=cpu
+empty                  source=DIRECT vel=( 0.000,  2.000) forward= 2.000 lateral= 0.000 min_lidar_dist= 4.000
+front_static_close     source=RL     vel=(-1.592, -1.373) forward=-1.373 lateral= 1.592 min_lidar_dist= 1.467
+left_static_close      source=RL     vel=( 0.991,  1.883) forward= 1.883 lateral=-0.991 min_lidar_dist= 1.692
+right_static_close     source=RL     vel=(-0.623,  1.978) forward= 1.978 lateral= 0.623 min_lidar_dist= 1.692
+front_dynamic_cross    source=RL     vel=(-0.435,  1.989) forward= 1.989 lateral= 0.435 min_lidar_dist= 4.000
+static_and_dynamic     source=RL     vel=(-0.011,  0.000) forward= 0.000 lateral= 0.011 min_lidar_dist= 1.467
