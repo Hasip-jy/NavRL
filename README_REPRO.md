@@ -60,6 +60,30 @@ isaac-training/training/scripts/summarize_obstacle_eval.py
 isaac-training/run_navrl_obstacle_eval.sh
 ```
 
+## Isaac Sim structured-scene generalization
+
+The same curriculum stage-120 policy was evaluated without retraining in two
+unseen, evaluation-only static layouts: five parallel corridors and five lanes
+with three staggered wall gates. Each scene used 50 trials, deterministic mean
+actions, randomized start/goal offsets, and no dynamic obstacles so that the
+test isolates generalization to static scene structure.
+
+The raw 100-episode CSV, per-scene summaries, actual Isaac Sim screenshots,
+confidence intervals, and presentation figure are stored in:
+
+```text
+reproduction/results/isaac_structured_generalization_n50_seed20261209/
+```
+
+The environment, evaluator, and launcher are:
+
+```text
+isaac-training/training/scripts/env_generalization.py
+isaac-training/training/scripts/eval_generalization.py
+isaac-training/training/scripts/summarize_generalization_eval.py
+isaac-training/run_navrl_generalization_eval.sh
+```
+
 ## Release artifacts
 
 Download the assets attached to the `navrl-repro-2026-11-23` release and verify:
