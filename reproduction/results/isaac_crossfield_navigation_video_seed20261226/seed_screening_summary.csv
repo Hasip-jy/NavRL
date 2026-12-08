@@ -1,0 +1,5 @@
+seed,start_boundary,goal_boundary,initial_distance_m,midpoint_max_xy_offset_m,outcome,steps_to_outcome,final_distance_m
+20261218,y+,y-,52.153980,0.020706,collision,515,39.635517
+20261221,x-,x+,55.499546,2.189431,collision,1208,24.047176
+20261224,x+,x-,48.896553,1.770791,collision,643,31.221407
+20261226,y-,y+,48.222969,3.582595,success,2056,0.498704

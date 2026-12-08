@@ -84,6 +84,28 @@ isaac-training/training/scripts/summarize_generalization_eval.py
 isaac-training/run_navrl_generalization_eval.sh
 ```
 
+## Isaac Sim cross-field single-drone video
+
+A complete successful episode was recorded with exactly one environment and
+one drone. Unlike a same-side boundary case, this evaluation places the start
+at `y=-24` and the goal at `y=+24`; the 48.223 m route crosses the dense central
+obstacle field. The drone reaches the 0.5 m goal region after 1829 steps
+(29.264 simulated seconds).
+
+The 1280x720 H.264 video, outcome metadata, four inspected frames, full log,
+and the successful and rejected seed-screen evidence are stored in:
+
+```text
+reproduction/results/isaac_crossfield_navigation_video_seed20261226/
+```
+
+The recorder and geometry-only seed enumerator are:
+
+```text
+isaac-training/training/scripts/record_navigation_video.py
+isaac-training/training/scripts/find_video_seed.py
+```
+
 ## Release artifacts
 
 Download the assets attached to the `navrl-repro-2026-11-23` release and verify:

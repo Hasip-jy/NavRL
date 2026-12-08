@@ -1,0 +1,49 @@
+{
+  "checkpoint": "/home/linux/Documents/NavRL/isaac-training/runs/navrl_curriculum_nonlinear_1b_seed0/ckpts/checkpoint_best_eval_stage120.pt",
+  "checkpoint_sha256": "f66490fd5ffe3db675321c439357e603fc6da7b0a3ae36b3376d637e0f081d68",
+  "deterministic_mean_policy": true,
+  "dynamic_obstacles": 120,
+  "final_distance_m": 0.4987036883831024,
+  "goal_boundary": "y+",
+  "goal_marker": "yellow sphere, radius 0.65 m (visual only)",
+  "goal_position_m": [
+    -1.2686443328857422,
+    24.0,
+    2.227686882019043
+  ],
+  "initial_goal_distance_m": 48.22296905517578,
+  "num_envs": 1,
+  "numpy_seed_fixed_before_scene_construction": true,
+  "outcome": "SUCCESS",
+  "platform": "Isaac Sim 2023.1.0-hotfix.1",
+  "recording_mode": "isolated_single_environment",
+  "route_midpoint_m": [
+    -3.582594871520996,
+    0.0,
+    2.324413776397705
+  ],
+  "route_midpoint_max_xy_offset_m": 3.582594871520996,
+  "scene_geometry_constraints": {
+    "maximum_route_midpoint_xy_offset_m": 15.0,
+    "minimum_initial_distance_m": 40.0,
+    "opposite_boundaries": true
+  },
+  "seed": 20261226,
+  "simulation_seconds_to_outcome": 32.896,
+  "start_boundary": "y-",
+  "start_position_m": [
+    -5.89654541015625,
+    -24.0,
+    2.421140432357788
+  ],
+  "static_obstacles": 350,
+  "steps_to_outcome": 2056,
+  "target_env_index": 0,
+  "video_bytes": 1262734,
+  "video_file": "/tmp/navrl_crossfield_screen_20261226.mp4",
+  "video_fps": 0.9765625,
+  "video_height": 240,
+  "video_sha256": "17ff11aca77fb4eeab5a9755c4612e0c8d42095c169b1b9a3f66a32f1c1c9ebe",
+  "video_width": 320,
+  "wall_time_seconds": 135.61339664459229
+}
