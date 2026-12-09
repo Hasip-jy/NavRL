@@ -25,6 +25,7 @@ ISAAC=/home/linux/.local/share/ov/pkg/home/chenyinuo/isaac-sim/isaac-sim-2023.1.
 export ISAACSIM_PATH="$ISAAC" CARB_APP_PATH="$ISAAC/kit" PYTHONPATH="${PYTHONPATH:-}" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
 source "$ISAAC/setup_conda_env.sh"
 source /usr/share/gazebo/setup.sh 2>/dev/null || true
+export GAZEBO_PLUGIN_PATH="$WS/install/navrl_gz_plugins/lib:${GAZEBO_PLUGIN_PATH:-}"
 set -u
 export ROS_DOMAIN_ID=$((60 + SLOT))
 export GAZEBO_MASTER_URI=http://127.0.0.1:$((11445 + SLOT))
@@ -39,6 +40,8 @@ rm -rf "$RUNDIR"; mkdir -p "$RUNDIR"
 cp -r "$ROOT/ros2/navigation_runner/scripts/." "$RUNDIR/"
 cp "$CKPT" "$RUNDIR/ckpts/policy.pt"
 sed -i 's/device: "cuda:0"/device: "cpu"/' "$RUNDIR/cfg/train.yaml" "$RUNDIR/cfg/sim.yaml"
+# 3-D terrain: let the policy's vertical velocity act (the repo node flies at a fixed height unless this flag is set)
+[[ "${HEIGHT_CONTROL:-0}" == 1 ]] && sed -i 's/self.height_control = False/self.height_control = True/' "$RUNDIR/navigation.py"
 
 setsid Xvfb "$DISPLAY" -screen 0 1920x1080x24 > "$OUT/logs/xvfb_${TAG}.log" 2>&1 &
 XV=$!
@@ -55,7 +58,7 @@ setsid "$PYTHON" "$HERE/gazebo_bridge.py" --scene "$SCENE" --result "$RES" \
 BR=$!
 sleep 2
 ( cd "$RUNDIR" && exec setsid "$PYTHON" navigation_node.py --ros-args -p use_sim_time:=true \
-    -p odom_topic:=/drone/odom -p cmd_topic:=/drone/cmd_vel -p checkpoint_file:=policy.pt -p vel_limit:=1.0 \
+    -p odom_topic:=/drone/odom -p cmd_topic:=/drone/cmd_vel -p checkpoint_file:=policy.pt -p vel_limit:=${VEL_LIMIT:-1.0} \
     -p episode_tag:=${TAG}_END ) > "$OUT/logs/nav_${TAG}.log" 2>&1 &
 NAV=$!
 

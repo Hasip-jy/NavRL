@@ -1,0 +1,1 @@
+{"seed": 3, "status": "static_collision", "sim_time_s": 4.5, "final_dist": 22.847215550440392, "path_len": 1.899554751470737, "min_static": 0.27397120962115273, "min_dynamic": 8.143317354345886, "max_tilt_deg": 20.62522094256312, "max_speed": 1.264290322855941, "vehicle": "quadrotor_6dof", "wall_time": 1796853689.5403}

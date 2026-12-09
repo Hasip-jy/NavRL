@@ -24,8 +24,9 @@ import rclpy
 from rclpy.node import Node
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
-from geometry_msgs.msg import PoseStamped, Point, Vector3
+from geometry_msgs.msg import PoseStamped, Point, Vector3, Twist
 from nav_msgs.msg import Odometry
+from std_msgs.msg import Bool
 from gazebo_msgs.msg import ModelStates
 from gazebo_msgs.srv import SetEntityState
 from map_manager.srv import RayCast
@@ -47,15 +48,25 @@ class Bridge(Node):
         self.timeout_s = timeout_s
         self.statics = np.array(scene["static"], dtype=float).reshape(-1, 3)
         self.boxes = np.array(scene.get("boxes", []), dtype=float).reshape(-1, 4)   # cx, cy, hx, hy
+        bh = scene.get("box_heights")
+        self.box_h = None if bh is None else np.array(bh, dtype=float)       # per-box height => 3-D ray casting
         self.dyn_axis = int(scene.get("dyn_axis", 0))
         self.dyn_limit = float(scene.get("dyn_limit", 5.0))
         self.dyn_radius_in_collision = bool(scene.get("dyn_radius_in_collision", False))
         self.cam = scene.get("camera")
+        self.dyn_plugin = scene.get("dyn_driver") == "plugin"
+        self.t_dyn = None
+        self.max_tilt = 0.0
+        self.max_speed = 0.0
+        self.roll = 0.0
+        self.pitch = 0.0
+        self.dyn_trace = []
+        self.last_dyn_log = -1.0
         self.trace = []
         self.dyn = [{"pos": np.array(o["pos"], float), "vel": np.array(o["vel"], float),
                      "size": np.array(o["size"], float)} for o in scene["dynamic"]]
         self.goal = np.array(scene["goal"], float)
-        self.goal[2] = 1.0   # drone flies at fixed height; nav node copies odom z into the goal anyway
+        self.goal[2] = float(scene["goal"][2]) if scene["goal"][2] > 0 else 1.0   # fixed flight altitude
         self.cb = ReentrantCallbackGroup()          # subscription + services
         self.timer_cb = MutuallyExclusiveCallbackGroup()   # step() and send_goal() must never overlap
         self.pose = None
@@ -75,7 +86,10 @@ class Bridge(Node):
 
         self.odom_pub = self.create_publisher(Odometry, "/drone/odom", 10)
         self.goal_pub = self.create_publisher(PoseStamped, "/goal_pose", 10)
+        self.dyn_enable_pub = self.create_publisher(Bool, "/navrl/dyn_enable", 10)   # starts navrl_dyn_obstacle plugins
         self.create_subscription(ModelStates, "/gz/model_states", self.on_states, 10, callback_group=self.cb)
+        self.last_cmd = (0.0, 0.0, 0.0)
+        self.create_subscription(Twist, "/drone/cmd_vel", self.on_cmd, 10, callback_group=self.cb)   # logged only
         self.set_state = self.create_client(SetEntityState, "/gz/set_entity_state", callback_group=self.cb)
         self.create_service(RayCast, "/occupancy_map/raycast", self.on_raycast, callback_group=self.cb)
         self.create_service(GetDynamicObstacles, "/onboard_detector/get_dynamic_obstacles",
@@ -84,18 +98,36 @@ class Bridge(Node):
         self.create_timer(0.5, self.send_goal, callback_group=self.timer_cb)
         self.get_logger().info("bridge ready")
 
+    def on_cmd(self, m):
+        self.last_cmd = (m.linear.x, m.linear.y, m.angular.z)
+
     # ---- Gazebo state -> odometry ---------------------------------------------------------------
     def on_states(self, msg):
         if "drone" not in msg.name:
             return
+        if self.dyn_plugin:         # dynamic obstacles are driven inside Gazebo: read their true state back
+            for k, nm in enumerate(msg.name):
+                if nm.startswith("dyn_"):
+                    j = int(nm[4:])
+                    pj, tj = msg.pose[k], msg.twist[k]
+                    self.dyn[j]["pos"] = np.array([pj.position.x, pj.position.y, pj.position.z])
+                    self.dyn[j]["vel"] = np.array([tj.linear.x, tj.linear.y, tj.linear.z])
         i = msg.name.index("drone")
         p, t = msg.pose[i], msg.twist[i]
         self.pose = np.array([p.position.x, p.position.y, p.position.z])
         self.yaw = quat_to_yaw(p.orientation)
+        q = p.orientation
+        self.roll = math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y))
+        self.pitch = math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x))))
         self.vel_world = np.array([t.linear.x, t.linear.y, t.linear.z])
-        c, s = math.cos(self.yaw), math.sin(self.yaw)
-        vb = np.array([c * self.vel_world[0] + s * self.vel_world[1],
-                       -s * self.vel_world[0] + c * self.vel_world[1], self.vel_world[2]])
+        # odometry twist is expressed in the BODY frame (nav_msgs/Odometry convention); navigation.py rebuilds the
+        # world velocity with the full rotation matrix, so the body twist must use the full rotation too
+        # (a yaw-only conversion corrupts the velocity input whenever the quadrotor is tilted)
+        qw, qx, qy, qz = q.w, q.x, q.y, q.z
+        Rm = np.array([[1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qw * qz), 2 * (qx * qz + qw * qy)],
+                       [2 * (qx * qy + qw * qz), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qw * qx)],
+                       [2 * (qx * qz - qw * qy), 2 * (qy * qz + qw * qx), 1 - 2 * (qx * qx + qy * qy)]])
+        vb = Rm.T @ self.vel_world
         o = Odometry()
         o.header.stamp = self.get_clock().now().to_msg()
         o.header.frame_id = "world"
@@ -106,45 +138,119 @@ class Bridge(Node):
         self.odom_pub.publish(o)
 
     # ---- perception services (ground truth) -----------------------------------------------------
-    def _hit_dist(self, pos, angle, max_range):
-        d = np.array([math.cos(angle), math.sin(angle)])
-        best = max_range
+    def _hit_dists(self, pos, angles, max_range):
+        """Vectorised ground-truth ray cast in the horizontal plane: distance to the first static obstacle
+        (circle or axis-aligned box) for every beam angle, capped at max_range."""
+        angles = np.asarray(angles, dtype=float)
+        d = np.stack([np.cos(angles), np.sin(angles)], axis=1)               # (n, 2)
+        best = np.full(len(angles), float(max_range))
         if len(self.statics):
-            rel = self.statics[:, :2] - pos[:2]
-            proj = rel @ d
-            perp = np.linalg.norm(rel - proj[:, None] * d[None, :], axis=1)
-            hit = (proj >= 0) & (proj <= max_range) & (perp <= self.statics[:, 2])
-            if hit.any():
-                best = min(best, float(max(np.min(proj[hit] - self.statics[hit, 2]), 0.0)))
-        for cx, cy, hx, hy in self.boxes:           # ray vs axis-aligned box (slab method)
-            t0, t1 = 0.0, best
-            ok = True
-            for o, dd, lo, hi in ((pos[0], d[0], cx - hx, cx + hx), (pos[1], d[1], cy - hy, cy + hy)):
-                if abs(dd) < 1e-9:
-                    if o < lo or o > hi:
-                        ok = False
-                        break
-                else:
-                    a, b = (lo - o) / dd, (hi - o) / dd
-                    t0, t1 = max(t0, min(a, b)), min(t1, max(a, b))
-                    if t0 > t1:
-                        ok = False
-                        break
-            if ok:
-                best = min(best, t0)
+            rel = self.statics[:, :2] - pos[None, :2]                       # (m, 2)
+            proj = d @ rel.T                                                # (n, m)
+            perp2 = (rel ** 2).sum(1)[None, :] - proj ** 2
+            r = self.statics[:, 2][None, :]
+            hit = (proj >= 0) & (proj <= max_range) & (perp2 <= r ** 2)
+            dist = np.where(hit, np.maximum(proj - r, 0.0), np.inf)
+            best = np.minimum(best, dist.min(axis=1))
+        if len(self.boxes):
+            lo = np.stack([self.boxes[:, 0] - self.boxes[:, 2], self.boxes[:, 1] - self.boxes[:, 3]], axis=1)  # (m, 2)
+            hi = np.stack([self.boxes[:, 0] + self.boxes[:, 2], self.boxes[:, 1] + self.boxes[:, 3]], axis=1)
+            t0 = np.zeros((len(angles), len(self.boxes)))
+            t1 = np.broadcast_to(best[:, None], t0.shape).copy()
+            ok = np.ones_like(t0, dtype=bool)
+            for ax in (0, 1):
+                dd = d[:, ax][:, None]                                      # (n, 1)
+                o = pos[ax]
+                par = np.abs(dd) < 1e-9
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    a_ = (lo[:, ax][None, :] - o) / dd
+                    b_ = (hi[:, ax][None, :] - o) / dd
+                inside = (o >= lo[:, ax][None, :]) & (o <= hi[:, ax][None, :])
+                ok &= np.where(par, inside, True)
+                tmin = np.where(par, -np.inf, np.minimum(a_, b_))
+                tmax = np.where(par, np.inf, np.maximum(a_, b_))
+                t0 = np.maximum(t0, tmin)
+                t1 = np.minimum(t1, tmax)
+            ok &= (t0 <= t1)
+            best = np.minimum(best, np.where(ok, t0, np.inf).min(axis=1))
         return best
 
+    def _hit_dists_3d(self, pos, angles, elevs_deg, max_range):
+        """3-D ray cast against height-limited boxes (the NavRL lidar: horizontal azimuths x vertical elevations).
+        Returns the 3-D ray length (<= max_range) for every (azimuth, elevation); side faces and top faces
+        (for downward rays) are both handled; the ground plane is ignored (as in the Isaac environment)."""
+        angles = np.asarray(angles, float)
+        elev = np.radians(np.asarray(elevs_deg, float))
+        out = np.full((len(angles), len(elev)), float(max_range))
+        if not len(self.boxes):
+            return out
+        lo = np.stack([self.boxes[:, 0] - self.boxes[:, 2], self.boxes[:, 1] - self.boxes[:, 3]], axis=1)
+        hi = np.stack([self.boxes[:, 0] + self.boxes[:, 2], self.boxes[:, 1] + self.boxes[:, 3]], axis=1)
+        d = np.stack([np.cos(angles), np.sin(angles)], axis=1)
+        H = self.box_h[None, :]
+        near = ((np.abs(self.boxes[:, 0] - pos[0]) < max_range + self.boxes[:, 2]) &
+                (np.abs(self.boxes[:, 1] - pos[1]) < max_range + self.boxes[:, 3]))
+        idx = np.where(near)[0]
+        if not len(idx):
+            return out
+        lo, hi, H = lo[idx], hi[idx], H[:, idx]
+        t0 = np.zeros((len(angles), len(idx)))
+        t1 = np.full_like(t0, np.inf)
+        ok = np.ones_like(t0, dtype=bool)
+        for ax in (0, 1):
+            dd = d[:, ax][:, None]
+            par = np.abs(dd) < 1e-9
+            with np.errstate(divide="ignore", invalid="ignore"):
+                a_ = (lo[:, ax][None, :] - pos[ax]) / dd
+                b_ = (hi[:, ax][None, :] - pos[ax]) / dd
+            inside = (pos[ax] >= lo[:, ax][None, :]) & (pos[ax] <= hi[:, ax][None, :])
+            ok &= np.where(par, inside, True)
+            t0 = np.maximum(t0, np.where(par, -np.inf, np.minimum(a_, b_)))
+            t1 = np.minimum(t1, np.where(par, np.inf, np.maximum(a_, b_)))
+        ok &= (t0 <= t1)
+        for k, e in enumerate(elev):
+            m, c = math.tan(e), math.cos(e)
+            reach = max_range * c                                   # horizontal reach of this beam
+            z0 = pos[2] + m * t0                                    # height where the ray enters the footprint
+            side = ok & (t0 <= reach) & (z0 >= 0.0) & (z0 <= H)
+            cand = np.where(side, t0, np.inf)
+            if m < -1e-9:                                           # downward ray: may land on the top face
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    t_top = (H - pos[2]) / m
+                top = ok & (z0 > H) & (t_top >= t0) & (t_top <= t1) & (t_top <= reach)
+                cand = np.minimum(cand, np.where(top, t_top, np.inf))
+            out[:, k] = np.minimum(max_range, cand.min(axis=1) / c)
+        return out
+
     def on_raycast(self, req, res):
+        if self.box_h is not None:                                  # 3-D scene (training terrain)
+            pos = np.array([req.position.x, req.position.y, req.position.z])
+            hbeams = int(round(360.0 / req.hres))
+            angs = req.start_angle + np.radians(np.arange(hbeams) * req.hres)
+            el = np.linspace(req.vfov_min, req.vfov_max, req.vbeams)
+            dist = self._hit_dists_3d(pos, angs, el, req.range)
+            pts = []
+            for h in range(hbeams):
+                for v in range(req.vbeams):
+                    e = math.radians(el[v])
+                    r = float(dist[h, v])
+                    pts += [pos[0] + r * math.cos(e) * math.cos(angs[h]), pos[1] + r * math.cos(e) * math.sin(angs[h]),
+                            pos[2] + r * math.sin(e)]
+            res.points = pts
+            return res
+        return self._on_raycast_2d(req, res)
+
+    def _on_raycast_2d(self, req, res):
         pos = np.array([req.position.x, req.position.y, req.position.z])
         hbeams = int(round(360.0 / req.hres))
+        angs = req.start_angle + np.radians(np.arange(hbeams) * req.hres)
+        dist = self._hit_dists(pos, angs, req.range)
         pts = []
         for h in range(hbeams):
-            ang = req.start_angle + math.radians(h * req.hres)
-            dist = self._hit_dist(pos, ang, req.range)
             for v in range(req.vbeams):
                 # same convention as the offline evaluator's make_raypoints: beam 0 never hits
-                d = req.range if v == 0 else dist
-                pts += [pos[0] + d * math.cos(ang), pos[1] + d * math.sin(ang), pos[2]]
+                dd = req.range if v == 0 else float(dist[h])
+                pts += [pos[0] + dd * math.cos(angs[h]), pos[1] + dd * math.sin(angs[h]), pos[2]]
         res.points = pts
         return res
 
@@ -157,7 +263,11 @@ class Bridge(Node):
                 items.append((d, o))
         items.sort(key=lambda it: it[0])
         for _, o in items:
-            res.position.append(Vector3(x=float(o["pos"][0]), y=float(o["pos"][1]), z=float(o["pos"][2])))
+            # planar scenes (mixed, corridor): obstacles live at the drone's flight altitude, as in the offline
+            # evaluator where drone and obstacles share z = 0 (a z = 0 obstacle seen from a drone at z = 1 m would
+            # be read by the policy as "1 m below" and flown into)
+            zz = float(o["pos"][2]) if self.dyn_plugin else float(self.goal[2])
+            res.position.append(Vector3(x=float(o["pos"][0]), y=float(o["pos"][1]), z=zz))
             res.velocity.append(Vector3(x=float(o["vel"][0]), y=float(o["vel"][1]), z=float(o["vel"][2])))
             res.size.append(Vector3(x=float(o["size"][0]), y=float(o["size"][1]), z=float(o["size"][2])))
         return res
@@ -198,12 +308,22 @@ class Bridge(Node):
                 self.last_sim_t = now
                 self.last_xy = self.pose[:2].copy()
             return
+        # dynamic obstacles start walking when the drone starts to move (or after 8 s at the latest), so the
+        # ~3 s the navigation node needs to wake up are not spent being run over while hovering at the start
+        if self.dyn_plugin and self.t_dyn is None and (np.linalg.norm(self.vel_world[:2]) > 0.2
+                                                       or now - self.t_start > 8.0):
+            self.t_dyn = now
+        if self.dyn_plugin and self.t_dyn is not None and now - self.t_dyn < 2.0:
+            self.dyn_enable_pub.publish(Bool(data=True))   # repeat for 2 s in case a message is dropped
         dt = now - self.last_sim_t
         if dt <= 0.0:       # sim clock did not advance (slow rendering makes timers fire in bursts)
             return
         self.last_sim_t = now
-        # move dynamic obstacles (same law as update_dynamic_obstacles in the offline evaluator)
+        # move dynamic obstacles (same law as update_dynamic_obstacles in the offline evaluator); with
+        # dyn_driver == "plugin" Gazebo moves them (Isaac random-walk rule) and on_states reads them back
         for i, o in enumerate(self.dyn):
+            if self.dyn_plugin:
+                break
             o["pos"] = o["pos"] + o["vel"] * dt
             # direction-based bounce: a plain sign toggle flips twice if the position is still beyond the
             # limit on the next tick, after which the obstacle escapes the bounds for good
@@ -232,15 +352,43 @@ class Bridge(Node):
         if len(self.boxes):
             dx = np.maximum(np.abs(xy[0] - self.boxes[:, 0]) - self.boxes[:, 2], 0.0)
             dy = np.maximum(np.abs(xy[1] - self.boxes[:, 1]) - self.boxes[:, 3], 0.0)
-            self.min_static = min(self.min_static, float(np.min(np.hypot(dx, dy))))
+            if self.box_h is not None:      # 3-D: distance to the box volume [0, H]; flying above a low column is safe
+                dz = np.maximum(self.pose[2] - self.box_h, 0.0)
+                self.min_static = min(self.min_static, float(np.min(np.sqrt(dx * dx + dy * dy + dz * dz))))
+            else:
+                self.min_static = min(self.min_static, float(np.min(np.hypot(dx, dy))))
         if self.dyn:
             # offline convention (dyn_radius_in_collision=False): centre distance - robot radius;
             # visual scenes use the true surface distance: centre distance - obstacle radius
             sub = {True: lambda o: o["size"][0] / 2, False: lambda o: ROBOT_RADIUS}[self.dyn_radius_in_collision]
-            self.min_dynamic = min(self.min_dynamic, min(float(np.linalg.norm(o["pos"][:2] - xy)) - sub(o)
-                                                         for o in self.dyn))
-        self.trace.append([round(now - self.t_start, 2), round(float(xy[0]), 3), round(float(xy[1]), 3)] +
-                          [round(float(v), 3) for o in self.dyn for v in o["pos"][:2]])
+            if self.dyn_plugin:
+                # Isaac rule (env.py): collision iff 2-D centre distance <= w/2 + r  AND  |dz| <= h/2 + r, so a
+                # floating 1 m cuboid only matters while it is at the drone's altitude
+                cand = [float(np.linalg.norm(o["pos"][:2] - xy)) - sub(o) for o in self.dyn
+                        if abs(o["pos"][2] - self.pose[2]) <= o["size"][2] / 2 + ROBOT_RADIUS]
+                if cand:
+                    self.min_dynamic = min(self.min_dynamic, min(cand))
+            else:
+                self.min_dynamic = min(self.min_dynamic, min(float(np.linalg.norm(o["pos"][:2] - xy)) - sub(o)
+                                                             for o in self.dyn))
+        el = now - self.t_start
+        self.max_tilt = max(self.max_tilt, math.degrees(math.hypot(self.roll, self.pitch)))
+        self.max_speed = max(self.max_speed, float(np.linalg.norm(self.vel_world[:2])))
+        if self.dyn_plugin:
+            # drone every step, obstacles at 2 Hz (120 obstacles x 20 Hz would make the trace huge)
+            self.trace.append([round(el, 2), round(float(xy[0]), 3), round(float(xy[1]), 3),
+                               round(float(self.pose[2]), 3), round(math.degrees(self.roll), 1),
+                               round(math.degrees(self.pitch), 1), round(math.degrees(self.yaw), 1),
+                               round(self.last_cmd[0], 2), round(self.last_cmd[1], 2), round(self.last_cmd[2], 2)])
+            if el - self.last_dyn_log >= 0.5:
+                self.last_dyn_log = el
+                self.dyn_trace.append([round(el, 2)] + [round(float(v), 2) for o in self.dyn for v in o["pos"][:2]])
+        else:
+            self.trace.append([round(el, 2), round(float(xy[0]), 3), round(float(xy[1]), 3)] +
+                              [round(float(v), 3) for o in self.dyn for v in o["pos"][:2]] +
+                              [round(float(self.pose[2]), 3), round(math.degrees(self.roll), 1),
+                               round(math.degrees(self.pitch), 1), round(math.degrees(self.yaw), 1),
+                               round(self.last_cmd[0], 2), round(self.last_cmd[1], 2), round(self.last_cmd[2], 2)])
         if self.cam and self.cam["mode"] == "follow" and self.set_state.service_is_ready():
             yaw = math.atan2(self.goal[1] - xy[1], self.goal[0] - xy[0])
             ox, oy, oz = self.cam["offset"]
@@ -258,7 +406,10 @@ class Bridge(Node):
             rq.state.reference_frame = "world"
             self.set_state.call_async(rq)
         elapsed = now - self.t_start
-        if dist_goal <= 1.0:
+        oob = self.dyn_plugin and (self.pose[2] < 0.2 or self.pose[2] > 4.5)   # Isaac: below_bound / above_bound
+        if oob:
+            self.finish("out_of_bounds", elapsed, dist_goal)
+        elif dist_goal <= 1.0:
             self.finish("reached", elapsed, dist_goal)
         elif self.min_static <= ROBOT_RADIUS:
             self.finish("static_collision", elapsed, dist_goal)
@@ -274,11 +425,16 @@ class Bridge(Node):
                "final_dist": dist_goal, "path_len": self.path_len,
                "min_static": self.min_static if math.isfinite(self.min_static) else None,
                "min_dynamic": self.min_dynamic if math.isfinite(self.min_dynamic) else None,
+               "max_tilt_deg": self.max_tilt, "max_speed": self.max_speed, "vehicle": "quadrotor_6dof",
                "wall_time": time.time()}
         with open(self.result_path, "w") as f:
             json.dump(out, f)
+        if self.dyn_plugin:
+            cols = "t,drone_x,drone_y,drone_z,roll_deg,pitch_deg,yaw_deg,cmd_vx_body,cmd_vy_body,cmd_yaw_rate; obstacles in dyn_rows (2 Hz): t,x0,y0,x1,y1,..."
+        else:
+            cols = "t,drone_x,drone_y, then x,y per dynamic obstacle, then drone_z,roll_deg,pitch_deg,yaw_deg,cmd_vx_body,cmd_vy_body,cmd_yaw_rate"
         with open(self.result_path.replace(".json", "_trace.json"), "w") as f:
-            json.dump({"cols": "t,drone_x,drone_y,then x,y per dynamic obstacle", "rows": self.trace}, f)
+            json.dump({"cols": cols, "rows": self.trace, "dyn_rows": self.dyn_trace}, f)
         self.get_logger().info(f"EPISODE_DONE {out}")
 
 

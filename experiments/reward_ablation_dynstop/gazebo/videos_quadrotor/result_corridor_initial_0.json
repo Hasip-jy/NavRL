@@ -1,0 +1,1 @@
+{"seed": 0, "status": "reached", "sim_time_s": 37.400000000000006, "final_dist": 0.9219785422774571, "path_len": 36.6844648742147, "min_static": 0.7957240681016186, "min_dynamic": 1.3210042102396309, "max_tilt_deg": 35.25572139364098, "max_speed": 1.287388109205003, "vehicle": "quadrotor_6dof", "wall_time": 1796854304.541819}

@@ -238,6 +238,8 @@ python training/scripts/test_reward_ablation.py  # 奖励单元检查
 
 ## 11. Gazebo sim-to-sim 验证（ROS2 Humble + Gazebo classic 11.10.2）
 
+> **已被第 12 节取代**：本节的无人机是蓝色小球，数字（17/20、19/20）不再作为结论使用，原因见 12 节开头。
+
 目录：`experiments/reward_ablation_dynstop/gazebo/`；数据：`results_mixed/`（评估）、`videos/`（录像）。
 
 ### 11.1 搭建方式
@@ -318,3 +320,62 @@ bash run_gazebo_video.sh <env> <label> <checkpoint> <seed> <outdir> <slot>
 4. `pgrep` 不支持 `-E`，清理校验曾失效（已修）；
 5. **动态障碍反弹逻辑**：原“越界就翻转速度”在 Gazebo 带渲染时（仿真时钟走得粗、定时器连续触发 dt=0 的步）会在同一位置翻转两次，行人逃出走廊（轨迹中 y 达 22 m）-> 改为按方向反弹并跳过 dt<=0 的步。
    这一问题也可能影响第一次混合场景批量（`gazebo_mixed`：initial 16/20、author 19/20，未保存轨迹，无法核对），因此用修复后的版本**重跑**得到 11.2 的结果；两次结果相差 initial +1 回合、author 持平，结论不变。第一次的汇总保留在 `results_mixed_v1_before_bounce_fix/` 仅供对照。
+
+## 12. Gazebo sim-to-sim v2：四旋翼动力学 + 训练同款地形（取代第 11 节的蓝球版本）
+
+> **第 11 节的数字不再作为结论使用**：那一版的无人机是 `planar_move` 蓝色小球（运动学、带物理碰撞体）。核对一个回合的轨迹发现，
+> 小球贴着障碍物时被物理接触挡在 0.30 m 处滑行，中心到表面的距离停在 0.30 m 而没有小于它，碰撞判定（≤ 0.3 m）因此没有触发；
+> 作者模型贴障碍飞的特点被这层“保护”掩盖了（这是对一个回合的核对，其余回合未逐个检查）。第 11 节的文件保留作对照。
+
+目录：`experiments/reward_ablation_dynstop/gazebo/`；数据：`results_quadrotor/`（统计）、`videos_quadrotor/`（录像）、`figures/`（轨迹图）。
+
+### 12.1 这一版改了什么
+
+| 项 | 做法 |
+|---|---|
+| 无人机 | `plugins/navrl_gz_plugins/src/quadrotor_plugin.cc`：6 自由度刚体（1.2 kg，旋翼臂长 0.2 m，X 构型，单旋翼推力上限 8 N，推重比 2.7）、重力开启、四个旋翼推力带一阶电机滞后（12 ms）、速度 PI → 推力矢量（倾角上限 45°）→ 几何姿态控制（Lee）→ 旋翼混控。输入仍是 `/drone/cmd_vel`（机体系速度 + 偏航角速度），**不再有任何瞬移/直接设速度**。阶跃响应：0→1 m/s 达到 63% 用 0.18 s、90% 用 0.24 s，超调 13%，悬停高度偏差 ±1.5 cm |
+| 训练地形 | `gen_world.py --env train_vis`：**40 m x 40 m**，**350 个静态立柱**（边长 0.4/0.8 m、0.4 m 网格、“间隙落在 0.2–1.0 m 就拒绝”，即 orbit `discrete_obstacles_terrain` 的放置规则；高度按 Isaac 的 [1,1.5)/[1.5,2)/[2,4)/[4,6) m 区间概率抽取），**120 个动态障碍**（8 类 x 15 个：4 种宽度的悬浮 1 m 方块 + 4 种宽度的 5 m 圆柱，速度 0.5–1.5 m/s） |
+| 动态障碍运动 | `navrl_dyn_obstacle` 插件在 Gazebo 内复刻 `env.py::move_dynamic_obstacle`（原点 ±5 m 内随机目标、到达 0.5 m 内换目标、每 2 s 重抽速度；方块还在 z 方向游走）。无人机开始移动时才启动，使 t=0 的布局只取决于种子 |
+| 高度/感知 | 训练地形起终点高度 2 m（与 Isaac 评估一致）；激光为 3 维射线（水平 10°、垂直 -10/0/10/20°、量程 4 m），可以越过低立柱、被高立柱挡住；碰撞按到立柱体积的距离 ≤ 0.3 m、动态障碍按 Isaac 的 2D+高度规则判定 |
+| 走廊 | 40 m x 8 m、8 个方块、6 个行人（与之前同一场景），无人机换成四旋翼 |
+| 轨迹图 | `plot_trajectories.py`：RViz 风格俯视图（橙色底、按高度着色的障碍物加膨胀光晕、Start/Goal、两个模型的轨迹，× 为碰撞点） |
+
+同时修掉了蓝球版本里的几个问题（对结果有影响）：
+1. **射线检测延迟**：原来每次 `raycast` 请求对每个障碍逐个 Python 循环（350 个立柱约 0.1 s），现在向量化（与旧实现逐射线对比最大误差 1e-15，单次 33 ms → 1.8 ms）。
+2. **里程计速度坐标系**：导航节点用完整旋转矩阵把机体系速度转回世界系，而桥只做了偏航旋转，四旋翼一倾斜速度输入就错；现在按完整旋转发布。
+3. **平面场景里障碍物高度**：混合/走廊场景的行人 z=0，而无人机在 1 m，策略读到的是“在无人机下方 1 m 的障碍物”；现在平面场景里障碍物的 z 取飞行高度（离线评估器里两者同为 z=0）。
+
+### 12.2 结果（Gazebo，策略节点未改动，`vel_limit=1.0`，感知为真值）
+
+| 场景 | 模型 | 回合 | 到达 | 静态碰撞 | 动态碰撞 | 超时 | 到达率（Wilson 95%） |
+|---|---|---|---|---|---|---|---|
+| 训练地形 350 静态 + 120 动态（种子 0–19） | initial（起点模型） | 20 | **2** | 10 | 8 | 0 | 10%（3–30%） |
+| | author（作者模型） | 20 | **2** | 13 | 5 | 0 | 10%（3–30%） |
+| 走廊 40x8（种子 0–9） | initial | 10 | **4** | 0 | 6 | 0 | 40%（17–69%） |
+| | author | 10 | **1** | 9 | 0 | 0 | 10%（2–40%） |
+| 混合场景（离线评估同几何，种子 0–19） | initial | 20 | **17** | 1 | 0 | 2 | 85%（64–95%） |
+| | author | 20 | **6** | 14 | 0 | 0 | 30%（15–52%） |
+
+完整汇总见 `results_quadrotor/SUMMARY.md`。解读时请注意：
+- **训练地形上到达率明显低于 Isaac 同口径评估**（`eval_official_metric_norender.py`，120 个动态障碍：官方模型 61.3%、我们的 stage120 模型 58.9%）。原因**尚未查清**；已经试过的：修掉感知延迟和速度坐标系（见上，没有恢复到 Isaac 水平）、改变控制带宽（见下）、打开高度控制（见下），都没有解决。两个评估并不完全等价（Isaac 起点在场地外 24 m、飞 48 m；这里起终点在场内、约 34 m；这里的感知是真值射线），所以不能把差距全部归于动力学。
+- **作者模型的静态碰撞多**：蓝球版本里它 19/20，混合场景 10 个种子 A/B（同一场景、同一批种子）：球 author 10/10、initial 9/10；四旋翼 author 3/10、initial 8/10。控制带宽扫描（混合 10 种子）：快（kp 14、倾角 55°、姿态带宽更高）author 2/10、initial 8/10；慢（kp 4，倾角 35°）author 4/10、initial 9/10，**基本不随带宽变化**，更像是作者模型总是以接近 0.3 m 的间隙贴着障碍通过、对一点横向误差都不容忍。
+- 训练地形上打开高度控制（`HEIGHT_CONTROL=1`，让策略的垂直速度生效；此诊断同时加入了飞出 [0.2, 4.5] m 判失败的规则）10 个种子：author 1/10、initial 0/10，没有改善，所以最终结果按仓库默认的定高飞行。
+- 录像是**单次运行**，同一种子的两次运行不完全一致（动态障碍的启动时刻由无人机开始移动的时刻决定）：训练地形种子 13 在批量里两个模型都到达，录像那次只有 initial 到达（42.4 s）、author 动态碰撞（24.8 s）；走廊种子 0：initial 到达 37.4 s、author 在 22.1 s 静态碰撞。幻灯片用的就是这两次录像。
+- 录像由软件渲染，约 7 帧/仿真秒（训练地形）、约 7 帧/仿真秒（走廊），按 15 fps 播放比实际快约 2 倍。
+
+### 12.3 复现
+
+```bash
+# 编译插件（一次）
+cd ~/navrl_ros2_ws && colcon build --packages-select navrl_gz_plugins \
+    --base-paths ~/Documents/NavRL/experiments/reward_ablation_dynstop/gazebo/plugins
+cd experiments/reward_ablation_dynstop/gazebo
+# 批量（无渲染，4 路并行）：GEN_ENV = train_vis | corridor | mixed
+GEN_ENV=train_vis GEN_ARGS=--no-camera SEEDS="$(seq 0 19 | tr '\n' ' ')" nohup bash run_gazebo_batch.sh <outdir> &
+python summarize_quadrotor.py <outdir> --md <outdir>/SUMMARY.md
+# 录像（需要 Xvfb）：bash run_gazebo_video.sh <train_vis|corridor> <label> <checkpoint> <seed> <outdir> <slot>
+# 轨迹图
+python plot_trajectories.py corridor --scale 0.45 --scene <scene.json> \
+    --run "起点模型:#1f3fd0:<result.json>:<trace.json>" --run "作者模型:#e0191b:..." --out traj.png
+```
+诊断开关（仅用于排查，不用于最终结果）：`gen_world.py --drone ball` 回到蓝球；`QUAD_GAINS='{"kp_vel":14,...}'` 覆盖四旋翼增益；`HEIGHT_CONTROL=1`、`VEL_LIMIT=2.0`。
