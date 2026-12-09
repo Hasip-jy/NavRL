@@ -235,3 +235,37 @@ python training/scripts/test_reward_ablation.py  # 奖励单元检查
 7. 诊断：我们的模型几乎没有“动态障碍附近停滞”，真实短板是静态/混合超时和密集动态下运动中碰撞（6.7）。
 8. 结论、局限、下一步（针对真实短板设计奖励，沿用同预算对照）。
 9. 踩坑：OmniDrones 类名注册冲突（第 5 节）；评估器 trace 与主评估障碍数不一致（6.7）。
+
+## 11. Gazebo sim-to-sim 验证（未完成，已搭好环境和脚本）
+
+**状态：管线已跑通，但正式批量评估（initial vs author，混合场景，seed 0–19）因服务器关机中断，没有有效结果，不能据此下任何结论。**
+
+方案（目录 `experiments/reward_ablation_dynstop/gazebo/`）：
+
+| 项 | 做法 |
+|---|---|
+| 仿真器 | ROS2 Humble + Gazebo classic 11.10.2（服务器 apt 安装）；仓库 `ros2/` 三个包用 colcon 编译 |
+| 策略节点 | **未修改的** `ros2/navigation_runner/scripts/navigation_node.py`（观测构建、坐标变换、PID、动作输出走部署代码），仅在私有副本里把 `cuda:0` 改为 `cpu` |
+| 无人机 | Gazebo `planar_move` 运动学模型（接收 `cmd_vel`，固定高度 1 m，1 m/s 实测响应正常）；**不是四旋翼动力学** |
+| 感知 | Gazebo 真值替身（`gazebo_bridge.py`）：提供与原 `map_manager` / `onboard_detector` 完全相同的服务接口（激光 raycast、动态障碍），**不含点云建图和检测器** |
+| 安全屏蔽 | 未启用（与离线评估一致） |
+| 场景 | `gen_world.py` 复用离线评估的 `generate_obstacles_grid` / `make_dynamic_obstacles`，同一 seed 与离线 mixed 场景几何完全相同（10x10 静态网格 + 3 个动态障碍） |
+| 判定 | 到达 1.0 m；碰撞半径 0.3 m；超时 60 s（仿真时间）；动态障碍规则与离线一致（|x|>5 反向） |
+
+已验证：单回合可完整运行并判定（冒烟测试 initial/author 若干回合得到到达、超时等结果），4 路并行、各路独立 Gazebo 端口与 ROS domain 可行。
+
+调试中发现并修复的问题（均为基础设施，与策略无关）：
+1. 目标消息在导航节点还在加载模型时就发完，导航节点没收到，无人机不动 -> 改为等订阅者出现后再发，计时从目标送达起算；
+2. 策略默认用 `cuda:0`，服务器无 GPU 空闲给该进程 -> 私有副本改 CPU；
+3. **进程残留**：回合结束只杀了子 shell，上一个回合的导航节点继续存活并驱动后续回合，使第一次 40 回合批量**结果作废**（已弃用，目录名 `gazebo_mixed_INVALID_orphan_nav_nodes`，未提交）-> 改为每个子进程 `setsid` 并按进程组终止，回合结束校验无残留；
+4. `pgrep` 不支持 `-E`，清理校验曾失效（已修）。
+
+重跑方法（约 6 分钟，4 路并行）：
+
+```bash
+cd experiments/reward_ablation_dynstop/gazebo
+nohup bash run_gazebo_batch.sh <outdir> > /dev/null 2>&1 &      # initial 与 author，seed 0-19
+python summarize_gazebo.py <outdir> ../../../isaac-training/runs/<run>/post_eval/episodes.csv   # 汇总并与离线逐回合对照
+```
+
+未做：control / dynstop 的 Gazebo 评估（用户选择只迁移 initial 与 author）；与离线结果的一致性对照（汇总脚本已写，未运行）。
