@@ -46,6 +46,12 @@ class Bridge(Node):
         self.result_path = result_path
         self.timeout_s = timeout_s
         self.statics = np.array(scene["static"], dtype=float).reshape(-1, 3)
+        self.boxes = np.array(scene.get("boxes", []), dtype=float).reshape(-1, 4)   # cx, cy, hx, hy
+        self.dyn_axis = int(scene.get("dyn_axis", 0))
+        self.dyn_limit = float(scene.get("dyn_limit", 5.0))
+        self.dyn_radius_in_collision = bool(scene.get("dyn_radius_in_collision", False))
+        self.cam = scene.get("camera")
+        self.trace = []
         self.dyn = [{"pos": np.array(o["pos"], float), "vel": np.array(o["vel"], float),
                      "size": np.array(o["size"], float)} for o in scene["dynamic"]]
         self.goal = np.array(scene["goal"], float)
@@ -101,17 +107,32 @@ class Bridge(Node):
 
     # ---- perception services (ground truth) -----------------------------------------------------
     def _hit_dist(self, pos, angle, max_range):
-        if len(self.statics) == 0:
-            return max_range
         d = np.array([math.cos(angle), math.sin(angle)])
-        rel = self.statics[:, :2] - pos[:2]
-        proj = rel @ d
-        closest = proj[:, None] * d[None, :]
-        perp = np.linalg.norm(rel - closest, axis=1)
-        hit = (proj >= 0) & (proj <= max_range) & (perp <= self.statics[:, 2])
-        if not hit.any():
-            return max_range
-        return float(max(np.min(proj[hit] - self.statics[hit, 2]), 0.0))
+        best = max_range
+        if len(self.statics):
+            rel = self.statics[:, :2] - pos[:2]
+            proj = rel @ d
+            perp = np.linalg.norm(rel - proj[:, None] * d[None, :], axis=1)
+            hit = (proj >= 0) & (proj <= max_range) & (perp <= self.statics[:, 2])
+            if hit.any():
+                best = min(best, float(max(np.min(proj[hit] - self.statics[hit, 2]), 0.0)))
+        for cx, cy, hx, hy in self.boxes:           # ray vs axis-aligned box (slab method)
+            t0, t1 = 0.0, best
+            ok = True
+            for o, dd, lo, hi in ((pos[0], d[0], cx - hx, cx + hx), (pos[1], d[1], cy - hy, cy + hy)):
+                if abs(dd) < 1e-9:
+                    if o < lo or o > hi:
+                        ok = False
+                        break
+                else:
+                    a, b = (lo - o) / dd, (hi - o) / dd
+                    t0, t1 = max(t0, min(a, b)), min(t1, max(a, b))
+                    if t0 > t1:
+                        ok = False
+                        break
+            if ok:
+                best = min(best, t0)
+        return best
 
     def on_raycast(self, req, res):
         pos = np.array([req.position.x, req.position.y, req.position.z])
@@ -178,12 +199,19 @@ class Bridge(Node):
                 self.last_xy = self.pose[:2].copy()
             return
         dt = now - self.last_sim_t
+        if dt <= 0.0:       # sim clock did not advance (slow rendering makes timers fire in bursts)
+            return
         self.last_sim_t = now
         # move dynamic obstacles (same law as update_dynamic_obstacles in the offline evaluator)
         for i, o in enumerate(self.dyn):
             o["pos"] = o["pos"] + o["vel"] * dt
-            if o["pos"][0] > 5.0 or o["pos"][0] < -5.0:
-                o["vel"][0] *= -1.0
+            # direction-based bounce: a plain sign toggle flips twice if the position is still beyond the
+            # limit on the next tick, after which the obstacle escapes the bounds for good
+            a = self.dyn_axis
+            if o["pos"][a] > self.dyn_limit:
+                o["vel"][a] = -abs(o["vel"][a])
+            elif o["pos"][a] < -self.dyn_limit:
+                o["vel"][a] = abs(o["vel"][a])
             if self.set_state.service_is_ready():
                 rq = SetEntityState.Request()
                 rq.state.name = f"dyn_{i}"
@@ -201,9 +229,34 @@ class Bridge(Node):
         if len(self.statics):
             self.min_static = min(self.min_static,
                                   float(np.min(np.linalg.norm(self.statics[:, :2] - xy, axis=1) - self.statics[:, 2])))
+        if len(self.boxes):
+            dx = np.maximum(np.abs(xy[0] - self.boxes[:, 0]) - self.boxes[:, 2], 0.0)
+            dy = np.maximum(np.abs(xy[1] - self.boxes[:, 1]) - self.boxes[:, 3], 0.0)
+            self.min_static = min(self.min_static, float(np.min(np.hypot(dx, dy))))
         if self.dyn:
-            self.min_dynamic = min(self.min_dynamic, min(float(np.linalg.norm(o["pos"][:2] - xy)) - ROBOT_RADIUS
+            # offline convention (dyn_radius_in_collision=False): centre distance - robot radius;
+            # visual scenes use the true surface distance: centre distance - obstacle radius
+            sub = {True: lambda o: o["size"][0] / 2, False: lambda o: ROBOT_RADIUS}[self.dyn_radius_in_collision]
+            self.min_dynamic = min(self.min_dynamic, min(float(np.linalg.norm(o["pos"][:2] - xy)) - sub(o)
                                                          for o in self.dyn))
+        self.trace.append([round(now - self.t_start, 2), round(float(xy[0]), 3), round(float(xy[1]), 3)] +
+                          [round(float(v), 3) for o in self.dyn for v in o["pos"][:2]])
+        if self.cam and self.cam["mode"] == "follow" and self.set_state.service_is_ready():
+            yaw = math.atan2(self.goal[1] - xy[1], self.goal[0] - xy[0])
+            ox, oy, oz = self.cam["offset"]
+            rq = SetEntityState.Request()
+            rq.state.name = "cam"
+            rq.state.pose.position.x = float(xy[0] + ox * math.cos(yaw) - oy * math.sin(yaw))
+            rq.state.pose.position.y = float(xy[1] + ox * math.sin(yaw) + oy * math.cos(yaw))
+            rq.state.pose.position.z = float(oz)
+            pp = self.cam["pitch"]          # camera looks along +x of its frame; rotate about y by pitch, z by yaw
+            cy_, sy_, cp_, sp_ = math.cos(yaw / 2), math.sin(yaw / 2), math.cos(pp / 2), math.sin(pp / 2)
+            rq.state.pose.orientation.w = cy_ * cp_
+            rq.state.pose.orientation.x = -sy_ * sp_
+            rq.state.pose.orientation.y = cy_ * sp_
+            rq.state.pose.orientation.z = sy_ * cp_
+            rq.state.reference_frame = "world"
+            self.set_state.call_async(rq)
         elapsed = now - self.t_start
         if dist_goal <= 1.0:
             self.finish("reached", elapsed, dist_goal)
@@ -224,6 +277,8 @@ class Bridge(Node):
                "wall_time": time.time()}
         with open(self.result_path, "w") as f:
             json.dump(out, f)
+        with open(self.result_path.replace(".json", "_trace.json"), "w") as f:
+            json.dump({"cols": "t,drone_x,drone_y,then x,y per dynamic obstacle", "rows": self.trace}, f)
         self.get_logger().info(f"EPISODE_DONE {out}")
 
 
@@ -235,7 +290,7 @@ def main():
     args, _ = ap.parse_known_args()
     scene = json.load(open(args.scene))
     rclpy.init()
-    node = Bridge(scene, args.result, args.timeout)
+    node = Bridge(scene, args.result, scene.get("timeout", args.timeout) if args.timeout == 60.0 else args.timeout)
     ex = MultiThreadedExecutor(num_threads=4)
     ex.add_node(node)
     try:

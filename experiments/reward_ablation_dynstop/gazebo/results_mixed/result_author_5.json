@@ -1,1 +1,1 @@
-{"seed": 5, "status": "reached", "sim_time_s": 23.300000000000004, "final_dist": 0.9318846371219447, "path_len": 13.094402504841542, "min_static": 0.30001047783659546, "min_dynamic": 3.6013016034521086, "wall_time": 1796797527.5533378}
+{"seed": 5, "status": "reached", "sim_time_s": 20.1, "final_dist": 0.9450531735843883, "path_len": 13.102053171732653, "min_static": 0.30017258262286195, "min_dynamic": 2.30152590953808, "wall_time": 1796840384.1718023}

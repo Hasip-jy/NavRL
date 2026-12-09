@@ -26,7 +26,7 @@ def mcnemar(wins, losses):
 def main():
     gz = Path(sys.argv[1])
     offline = Path(sys.argv[2]) if len(sys.argv) > 2 else None
-    rows = [json.loads(p.read_text()) | {"policy": p.stem.split("_")[1]} for p in sorted(gz.glob("result_*_*.json"))]
+    rows = [json.loads(p.read_text()) | {"policy": p.stem.split("_")[1]} for p in sorted(gz.glob("result_*_*.json")) if not p.stem.endswith("_trace")]
     by = defaultdict(dict)
     for r in rows:
         by[r["policy"]][r["seed"]] = r

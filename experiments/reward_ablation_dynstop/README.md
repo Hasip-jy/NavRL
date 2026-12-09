@@ -236,36 +236,85 @@ python training/scripts/test_reward_ablation.py  # 奖励单元检查
 8. 结论、局限、下一步（针对真实短板设计奖励，沿用同预算对照）。
 9. 踩坑：OmniDrones 类名注册冲突（第 5 节）；评估器 trace 与主评估障碍数不一致（6.7）。
 
-## 11. Gazebo sim-to-sim 验证（未完成，已搭好环境和脚本）
+## 11. Gazebo sim-to-sim 验证（ROS2 Humble + Gazebo classic 11.10.2）
 
-**状态：管线已跑通，但正式批量评估（initial vs author，混合场景，seed 0–19）因服务器关机中断，没有有效结果，不能据此下任何结论。**
+目录：`experiments/reward_ablation_dynstop/gazebo/`；数据：`results_mixed/`（评估）、`videos/`（录像）。
 
-方案（目录 `experiments/reward_ablation_dynstop/gazebo/`）：
+### 11.1 搭建方式
 
 | 项 | 做法 |
 |---|---|
-| 仿真器 | ROS2 Humble + Gazebo classic 11.10.2（服务器 apt 安装）；仓库 `ros2/` 三个包用 colcon 编译 |
 | 策略节点 | **未修改的** `ros2/navigation_runner/scripts/navigation_node.py`（观测构建、坐标变换、PID、动作输出走部署代码），仅在私有副本里把 `cuda:0` 改为 `cpu` |
-| 无人机 | Gazebo `planar_move` 运动学模型（接收 `cmd_vel`，固定高度 1 m，1 m/s 实测响应正常）；**不是四旋翼动力学** |
-| 感知 | Gazebo 真值替身（`gazebo_bridge.py`）：提供与原 `map_manager` / `onboard_detector` 完全相同的服务接口（激光 raycast、动态障碍），**不含点云建图和检测器** |
-| 安全屏蔽 | 未启用（与离线评估一致） |
-| 场景 | `gen_world.py` 复用离线评估的 `generate_obstacles_grid` / `make_dynamic_obstacles`，同一 seed 与离线 mixed 场景几何完全相同（10x10 静态网格 + 3 个动态障碍） |
-| 判定 | 到达 1.0 m；碰撞半径 0.3 m；超时 60 s（仿真时间）；动态障碍规则与离线一致（|x|>5 反向） |
+| 无人机 | Gazebo `planar_move` 运动学模型（接收 `cmd_vel`，固定高度 1 m）；**不是四旋翼动力学** |
+| 感知 | Gazebo 真值替身（`gazebo_bridge.py`）：提供与原 `map_manager` / `onboard_detector` 相同的服务接口（激光 raycast、动态障碍）；**不含点云建图和检测器**；安全屏蔽未启用 |
+| 场景 | `gen_world.py`：`mixed` 复用离线评估的场景生成函数，同一 seed 与离线 mixed 几何完全相同；`train_vis`、`corridor` 为展示环境（见 11.3） |
+| 判定 | 到达 1.0 m；机体半径 0.3 m；动态障碍规则与离线一致（评估场景用离线口径：中心距离 − 0.3 m；展示环境用真实表面距离） |
+| 并行 | 4 路，每路独立 Gazebo 端口与 ROS domain，每个子进程 `setsid` 成组，回合结束整组终止并校验无残留 |
 
-已验证：单回合可完整运行并判定（冒烟测试 initial/author 若干回合得到到达、超时等结果），4 路并行、各路独立 Gazebo 端口与 ROS domain 可行。
+### 11.2 混合场景评估（seed 0–19，与离线 `post_eval` 同种子）
 
-调试中发现并修复的问题（均为基础设施，与策略无关）：
-1. 目标消息在导航节点还在加载模型时就发完，导航节点没收到，无人机不动 -> 改为等订阅者出现后再发，计时从目标送达起算；
-2. 策略默认用 `cuda:0`，服务器无 GPU 空闲给该进程 -> 私有副本改 CPU；
-3. **进程残留**：回合结束只杀了子 shell，上一个回合的导航节点继续存活并驱动后续回合，使第一次 40 回合批量**结果作废**（已弃用，目录名 `gazebo_mixed_INVALID_orphan_nav_nodes`，未提交）-> 改为每个子进程 `setsid` 并按进程组终止，回合结束校验无残留；
-4. `pgrep` 不支持 `-E`，清理校验曾失效（已修）。
+主结果为 `results_mixed/`（修复动态障碍反弹逻辑后的版本，见 11.5）：
 
-重跑方法（约 6 分钟，4 路并行）：
+| 模型 | 回合 | 到达 | 静态碰撞 | 动态碰撞 | 超时 | 成功率（Wilson 95%） | 到达平均用时 |
+|---|---|---|---|---|---|---|---|
+| initial（起点模型） | 20 | **17** | 1 | 0 | 2 | 85%（64.0–94.8%） | 22.6 s |
+| author（作者模型） | 20 | **19** | 1 | 0 | 0 | 95%（76.4–99.1%） | 23.8 s |
+
+- initial 与 author 的差别不显著（同种子配对：author 多成功 3、initial 多成功 1，精确 McNemar p=0.625）。
+- **与离线评估对照**：initial 在 Gazebo 17/20，离线 16/20，20 个回合里 **19 个状态一致**——离线评估能较好预测 initial 在另一个仿真器 + 真实部署代码路径下的表现。
+- control / dynstop 未做 Gazebo 评估（只迁移了 initial 与 author）。
+
+**重要发现（与之前结论的关系）**：author 在 Gazebo 里 19/20，而**离线评估里只有 2/20**（18 次静态碰撞）。两处用的是同一份权重（sha256 `51fa3dbd…`），所以差异来自评估代码路径：离线评估器是从参考仓库移植的，而 Gazebo 走的是仓库自带的部署节点。原因**尚未定位**（可能的方向：部署节点先转向目标再前进、使用真实里程计速度而非上一步指令，离线器没有这些环节；未验证）。影响：
+1. 之前 README 中“author 在我们的高密度静态场景大量碰撞”的说法**不能当作 author 模型本身的性质**，更可能是离线评估器对 author 不公平；
+2. control 与 dynstop 的对比用的是同一评估器，且 initial 系列在 Gazebo 里与离线吻合，所以“惩罚无显著作用”的结论不受影响；
+3. 凡是涉及 author 的离线数字（含 PPT 若引用）都应标注该局限。
+
+### 11.3 录像（对应图中两个环境）
+
+| 环境 | 对应图中 | 内容 |
+|---|---|---|
+| `train_vis` 训练地形 | 左：Sim2Sim 训练地形验证 | 与 `mixed` 相同的 10x10 红色静态立柱网格 + **8 个**绿色动态圆柱，追尾相机；红圈为起点、黄圈为终点 |
+| `corridor` 走廊行人 | 右：跨地形验证 | 40 m x 8 m 带墙走廊、8 个方块障碍、6 个行人在走廊内横向往返，固定俯视相机（1600x400），起点 (-18,0) -> 终点 (18,0) |
+
+结果（均为**事先固定的种子**，全部如实列出，没有挑选）：
+
+| 环境 | 模型 | seed | 结果 | 仿真用时 |
+|---|---|---|---|---|
+| corridor | initial | 0 | 到达 | 36.9 s |
+| corridor | author | 0 | 到达 | 37.1 s |
+| train_vis | initial | 0 | **动态碰撞**（9.0 s） | - |
+| train_vis | initial | 1 | 到达 | 21.0 s |
+| train_vis | initial | 2 | **超时**（90 s，终点距离 4.99 m） | - |
+| train_vis | author | 0 | 到达 | 22.4 s |
+| train_vis | author | 1 | 到达 | 28.1 s |
+| train_vis | author | 2 | 到达 | 20.5 s |
+
+文件：`videos/<env>_<model>_<seed>.mp4`（8 段），同名 `result_*.json`（判定）与 `result_*_trace.json`（无人机与动态障碍逐帧位置），`*_strip.jpg` 为抽帧预览。
+
+解读与限制：
+- 走廊中两个模型都顺利到达，与论文“未见过的走廊行人环境表现良好”的定性结论一致，但**只有 1 个种子**，不是统计结论。
+- 训练地形展示环境（8 个动态障碍）比评估用的混合场景（3 个）更密，initial 在其中 1/3 到达、author 3/3；样本很小，仅说明 initial 在更密动态障碍下更容易失败，与 6.7 节“动态障碍下运动中碰撞”的观察方向一致。
+- 录像由软件渲染（llvmpipe）+ Gazebo 相机，渲染跟不上时会丢帧：走廊约 17 帧/仿真秒（接近实时），训练地形追尾视角约 6 帧/仿真秒，按 15 fps 回放时**比实际快约 2.5 倍**。
+- 对应图中右下“RViz 轨迹”面板的内容（建图/点云）本方案没有，只有 Gazebo 视图；轨迹数据在 `result_*_trace.json` 中，可另行绘制。
+
+### 11.4 复现
 
 ```bash
 cd experiments/reward_ablation_dynstop/gazebo
-nohup bash run_gazebo_batch.sh <outdir> > /dev/null 2>&1 &      # initial 与 author，seed 0-19
-python summarize_gazebo.py <outdir> ../../../isaac-training/runs/<run>/post_eval/episodes.csv   # 汇总并与离线逐回合对照
+# 评估（约 6 分钟，4 路并行）
+nohup bash run_gazebo_batch.sh <outdir> > /dev/null 2>&1 &
+python summarize_gazebo.py <outdir> <离线 post_eval/episodes.csv>
+# 录像（需要 xvfb，软件渲染）：env = train_vis | corridor
+bash run_gazebo_video.sh <env> <label> <checkpoint> <seed> <outdir> <slot>
 ```
 
-未做：control / dynstop 的 Gazebo 评估（用户选择只迁移 initial 与 author）；与离线结果的一致性对照（汇总脚本已写，未运行）。
+环境依赖：`apt install gazebo ros-humble-gazebo-ros-pkgs xvfb ros-humble-vision-msgs ros-humble-pcl-ros`，在 `~/navrl_ros2_ws` 用 colcon 编译仓库 `ros2/` 的 `map_manager`、`onboard_detector`、`navigation_runner`。
+
+### 11.5 调试中发现并修复的问题（基础设施层面）
+
+1. 目标消息在导航节点还在加载模型时就发完 -> 改为等订阅者出现后再发，计时从目标送达起算；
+2. 策略默认 `cuda:0` -> 私有副本改 CPU；
+3. **进程残留**：只杀子 shell，上一回合的导航节点继续驱动后续回合，第一次批量**作废**（未提交）-> 每个子进程 `setsid` 成组终止并校验；
+4. `pgrep` 不支持 `-E`，清理校验曾失效（已修）；
+5. **动态障碍反弹逻辑**：原“越界就翻转速度”在 Gazebo 带渲染时（仿真时钟走得粗、定时器连续触发 dt=0 的步）会在同一位置翻转两次，行人逃出走廊（轨迹中 y 达 22 m）-> 改为按方向反弹并跳过 dt<=0 的步。
+   这一问题也可能影响第一次混合场景批量（`gazebo_mixed`：initial 16/20、author 19/20，未保存轨迹，无法核对），因此用修复后的版本**重跑**得到 11.2 的结果；两次结果相差 initial +1 回合、author 持平，结论不变。第一次的汇总保留在 `results_mixed_v1_before_bounce_fix/` 仅供对照。
