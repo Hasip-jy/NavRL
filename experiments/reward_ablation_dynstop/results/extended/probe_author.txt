@@ -1,0 +1,9 @@
+label=author
+checkpoint=/home/linux/Documents/NavRL/quick-demos/ckpts/navrl_checkpoint.pt
+device=cpu
+empty                  source=DIRECT vel=( 0.000,  2.000) forward= 2.000 lateral= 0.000 min_lidar_dist= 4.000
+front_static_close     source=RL     vel=( 0.637,  1.792) forward= 1.792 lateral=-0.637 min_lidar_dist= 1.467
+left_static_close      source=RL     vel=( 0.016,  1.931) forward= 1.931 lateral=-0.016 min_lidar_dist= 1.692
+right_static_close     source=RL     vel=(-0.223,  1.942) forward= 1.942 lateral= 0.223 min_lidar_dist= 1.692
+front_dynamic_cross    source=RL     vel=(-1.316,  1.974) forward= 1.974 lateral= 1.316 min_lidar_dist= 4.000
+static_and_dynamic     source=RL     vel=( 1.652, -0.000) forward=-0.000 lateral=-1.652 min_lidar_dist= 1.467

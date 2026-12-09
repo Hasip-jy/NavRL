@@ -1,0 +1,26 @@
+[6.108s] [ext: omni.isaac.cortex.sample_behaviors-1.0.4] startup
+[6.114s] [ext: omni.importer.urdf-1.1.3] startup
+[6.184s] [ext: omni.kit.window.stats-0.1.4] startup
+[6.187s] [ext: omni.isaac.sim.python-2023.1.0] startup
+[6.189s] Simulation App Starting
+[10.208s] RTX ready
+[2026-12-09 04:19:31,468][trimesh][DEBUG] - falling back to hashlib hashing: `pip install xxhash`for 50x faster cache checks
+[2026-12-09 04:19:31,850][git.cmd][DEBUG] - Popen(['git', 'version'], cwd=/home/linux/Documents/NavRL/isaac-training, stdin=None, shell=False, universal_newlines=False)
+[2026-12-09 04:19:31,853][git.cmd][DEBUG] - Popen(['git', 'version'], cwd=/home/linux/Documents/NavRL/isaac-training, stdin=None, shell=False, universal_newlines=False)
+[2026-12-09 04:19:31,893][h5py._conv][DEBUG] - Creating converter from 7 to 5
+[2026-12-09 04:19:31,893][h5py._conv][DEBUG] - Creating converter from 5 to 7
+[2026-12-09 04:19:31,893][h5py._conv][DEBUG] - Creating converter from 7 to 5
+[2026-12-09 04:19:31,893][h5py._conv][DEBUG] - Creating converter from 5 to 7
+Error executing job with overrides: ['headless=True', 'seed=0', 'env.num_envs=8', 'env.num_obstacles=350', 'env_dyn.num_obstacles=120', 'max_frame_num=512', 'wandb.mode=disabled', '+checkpoint=/home/linux/Documents/NavRL/isaac-training/runs/navrl_curriculum_nonlinear_1b_seed0/ckpts/checkpoint_best_e
+Traceback (most recent call last):
+  File "/home/linux/Documents/NavRL/isaac-training/training/scripts/train_reward_ablation.py", line 24, in main
+    from env_reward_ablation import NavigationEnv
+  File "/home/linux/Documents/NavRL/isaac-training/training/scripts/env_reward_ablation.py", line 6, in <module>
+    class NavigationEnv(OfficialNavigationEnv):
+  File "/home/linux/anaconda3/envs/NavRL/lib/python3.10/abc.py", line 106, in __new__
+    cls = super().__new__(mcls, name, bases, namespace, **kwargs)
+  File "/home/linux/Documents/NavRL/isaac-training/third_party/OmniDrones/omni_drones/envs/isaac_env.py", line 191, in __init_subclass__
+    raise ValueError
+ValueError
+
+Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.

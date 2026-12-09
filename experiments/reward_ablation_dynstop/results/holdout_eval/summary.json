@@ -1,0 +1,222 @@
+[
+  {
+    "policy": "author",
+    "scene": "path_crossing",
+    "episodes": 50,
+    "reached": 47,
+    "static_collision": 0,
+    "dynamic_collision": 3,
+    "timeout": 0,
+    "mean_path_length": 24.047570396382362,
+    "mean_final_distance": 1.2736307084453413
+  },
+  {
+    "policy": "author",
+    "scene": "head_on",
+    "episodes": 50,
+    "reached": 50,
+    "static_collision": 0,
+    "dynamic_collision": 0,
+    "timeout": 0,
+    "mean_path_length": 24.048751862645148,
+    "mean_final_distance": 0.9569061731852742
+  },
+  {
+    "policy": "author",
+    "scene": "static",
+    "episodes": 50,
+    "reached": 8,
+    "static_collision": 42,
+    "dynamic_collision": 0,
+    "timeout": 0,
+    "mean_path_length": 8.445320478975773,
+    "mean_final_distance": 10.875605916259614
+  },
+  {
+    "policy": "author",
+    "scene": "mixed",
+    "episodes": 50,
+    "reached": 7,
+    "static_collision": 42,
+    "dynamic_collision": 1,
+    "timeout": 0,
+    "mean_path_length": 8.401468468606472,
+    "mean_final_distance": 11.04322481120073
+  },
+  {
+    "policy": "initial",
+    "scene": "path_crossing",
+    "episodes": 50,
+    "reached": 50,
+    "static_collision": 0,
+    "dynamic_collision": 0,
+    "timeout": 0,
+    "mean_path_length": 23.536905914014206,
+    "mean_final_distance": 0.950936774258643
+  },
+  {
+    "policy": "initial",
+    "scene": "head_on",
+    "episodes": 50,
+    "reached": 50,
+    "static_collision": 0,
+    "dynamic_collision": 0,
+    "timeout": 0,
+    "mean_path_length": 23.52893871344626,
+    "mean_final_distance": 0.9515607060958254
+  },
+  {
+    "policy": "initial",
+    "scene": "static",
+    "episodes": 50,
+    "reached": 30,
+    "static_collision": 1,
+    "dynamic_collision": 0,
+    "timeout": 19,
+    "mean_path_length": 21.200106770798033,
+    "mean_final_distance": 2.0423529348786227
+  },
+  {
+    "policy": "initial",
+    "scene": "mixed",
+    "episodes": 50,
+    "reached": 31,
+    "static_collision": 1,
+    "dynamic_collision": 4,
+    "timeout": 14,
+    "mean_path_length": 19.773698246709397,
+    "mean_final_distance": 2.3130184866013694
+  },
+  {
+    "policy": "original_final",
+    "scene": "path_crossing",
+    "episodes": 50,
+    "reached": 50,
+    "static_collision": 0,
+    "dynamic_collision": 0,
+    "timeout": 0,
+    "mean_path_length": 23.66684529811144,
+    "mean_final_distance": 0.9557481278814276
+  },
+  {
+    "policy": "original_final",
+    "scene": "head_on",
+    "episodes": 50,
+    "reached": 50,
+    "static_collision": 0,
+    "dynamic_collision": 0,
+    "timeout": 0,
+    "mean_path_length": 23.69442396722734,
+    "mean_final_distance": 0.9490506071473653
+  },
+  {
+    "policy": "original_final",
+    "scene": "static",
+    "episodes": 50,
+    "reached": 10,
+    "static_collision": 10,
+    "dynamic_collision": 0,
+    "timeout": 30,
+    "mean_path_length": 21.260872480930647,
+    "mean_final_distance": 4.250917452758743
+  },
+  {
+    "policy": "original_final",
+    "scene": "mixed",
+    "episodes": 50,
+    "reached": 14,
+    "static_collision": 11,
+    "dynamic_collision": 2,
+    "timeout": 23,
+    "mean_path_length": 20.627495663479987,
+    "mean_final_distance": 4.213582373317518
+  },
+  {
+    "policy": "control",
+    "scene": "path_crossing",
+    "episodes": 50,
+    "reached": 49,
+    "static_collision": 0,
+    "dynamic_collision": 1,
+    "timeout": 0,
+    "mean_path_length": 23.2598020356521,
+    "mean_final_distance": 1.2899838338524274
+  },
+  {
+    "policy": "control",
+    "scene": "head_on",
+    "episodes": 50,
+    "reached": 50,
+    "static_collision": 0,
+    "dynamic_collision": 0,
+    "timeout": 0,
+    "mean_path_length": 23.49476830199361,
+    "mean_final_distance": 0.9536903129498053
+  },
+  {
+    "policy": "control",
+    "scene": "static",
+    "episodes": 50,
+    "reached": 34,
+    "static_collision": 1,
+    "dynamic_collision": 0,
+    "timeout": 15,
+    "mean_path_length": 20.69548190816946,
+    "mean_final_distance": 1.7929687979316637
+  },
+  {
+    "policy": "control",
+    "scene": "mixed",
+    "episodes": 50,
+    "reached": 33,
+    "static_collision": 0,
+    "dynamic_collision": 4,
+    "timeout": 13,
+    "mean_path_length": 19.912592699725646,
+    "mean_final_distance": 2.156282669129392
+  },
+  {
+    "policy": "dynstop",
+    "scene": "path_crossing",
+    "episodes": 50,
+    "reached": 50,
+    "static_collision": 0,
+    "dynamic_collision": 0,
+    "timeout": 0,
+    "mean_path_length": 23.464658461631043,
+    "mean_final_distance": 0.9531278060307791
+  },
+  {
+    "policy": "dynstop",
+    "scene": "head_on",
+    "episodes": 50,
+    "reached": 50,
+    "static_collision": 0,
+    "dynamic_collision": 0,
+    "timeout": 0,
+    "mean_path_length": 23.670957770165987,
+    "mean_final_distance": 0.9527325430867567
+  },
+  {
+    "policy": "dynstop",
+    "scene": "static",
+    "episodes": 50,
+    "reached": 37,
+    "static_collision": 0,
+    "dynamic_collision": 0,
+    "timeout": 13,
+    "mean_path_length": 20.39662716860883,
+    "mean_final_distance": 1.7996369693060443
+  },
+  {
+    "policy": "dynstop",
+    "scene": "mixed",
+    "episodes": 50,
+    "reached": 33,
+    "static_collision": 2,
+    "dynamic_collision": 5,
+    "timeout": 10,
+    "mean_path_length": 19.397132158437742,
+    "mean_final_distance": 2.216240210008335
+  }
+]

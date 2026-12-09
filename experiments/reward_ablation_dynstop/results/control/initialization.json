@@ -1,0 +1,7 @@
+{
+  "checkpoint": "/home/linux/Documents/NavRL/isaac-training/runs/navrl_curriculum_nonlinear_1b_seed0/ckpts/checkpoint_best_eval_stage120.pt",
+  "sha256": "f66490fd5ffe3db675321c439357e603fc6da7b0a3ae36b3376d637e0f081d68",
+  "optimizer_initialization": "fresh in both arms",
+  "seed": 0,
+  "dynamic_stop_penalty": 0.0
+}

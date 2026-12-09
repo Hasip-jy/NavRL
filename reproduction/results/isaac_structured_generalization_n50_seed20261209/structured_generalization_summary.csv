@@ -1,0 +1,3 @@
+scene,episodes,successes,success_rate_percent,wilson_95_low_percent,wilson_95_high_percent,collision_failures,timeout_failures,other_terminations,seed_base,checkpoint_sha256
+corridor,50,30,60.0,46.18143774758936,72.39161026974345,11,9,0,20261209,f66490fd5ffe3db675321c439357e603fc6da7b0a3ae36b3376d637e0f081d68
+wall,50,26,52.0,38.51174489004461,65.20286471342196,21,3,0,20261209,f66490fd5ffe3db675321c439357e603fc6da7b0a3ae36b3376d637e0f081d68
