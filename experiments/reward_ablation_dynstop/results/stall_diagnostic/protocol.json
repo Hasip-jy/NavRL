@@ -1,0 +1,53 @@
+{
+  "stop_distance_m": 1.2,
+  "stop_speed_mps": 0.2,
+  "frames": 300,
+  "seed_start": 100,
+  "seeds": 50,
+  "scenes": {
+    "path_crossing": [
+      0,
+      3,
+      "path-crossing",
+      "corridor"
+    ],
+    "head_on": [
+      0,
+      3,
+      "head-on",
+      "corridor"
+    ],
+    "static": [
+      10,
+      0,
+      "side-crossing",
+      "random"
+    ],
+    "mixed": [
+      10,
+      3,
+      "side-crossing",
+      "random"
+    ],
+    "path_crossing_5dyn": [
+      0,
+      5,
+      "path-crossing",
+      "corridor"
+    ],
+    "head_on_5dyn": [
+      0,
+      5,
+      "head-on",
+      "corridor"
+    ]
+  },
+  "policies": [
+    "author=/home/linux/Documents/NavRL/quick-demos/ckpts/navrl_checkpoint.pt",
+    "initial=/home/linux/Documents/NavRL/isaac-training/runs/navrl_curriculum_nonlinear_1b_seed0/ckpts/checkpoint_best_eval_stage120.pt",
+    "original_final=/home/linux/Documents/NavRL/isaac-training/runs/navrl_curriculum_nonlinear_1b_seed0/ckpts/checkpoint_final.pt",
+    "control=/home/linux/Documents/NavRL/isaac-training/runs/navrl_dynamic_stop_ablation_20261209_retry1/control/checkpoint_final.pt",
+    "dynstop=/home/linux/Documents/NavRL/isaac-training/runs/navrl_dynamic_stop_ablation_20261209_retry1/dynstop/checkpoint_final.pt"
+  ],
+  "note": "centre distance to nearest dynamic obstacle, same as reward"
+}
